@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Midnight Mafia</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; font-family:system-ui, sans-serif; color:#eee; text-align:center;
+         background:linear-gradient(180deg,#070a1c 0%,#1a1446 55%,#2d1b4e 100%) fixed; }
+  .sky { position:fixed; inset:0; overflow:hidden; pointer-events:none; z-index:0; }
+  .star { position:absolute; width:3px; height:3px; border-radius:50%; background:#fff; animation:twinkle 3s ease-in-out infinite; }
+  .moon { position:absolute; top:18px; right:16px; width:54px; height:54px; border-radius:50%; box-shadow:-13px 9px 0 0 #ffe9a8;
+          transform:translate(8px,-6px); filter:drop-shadow(0 0 14px #ffd86b88); animation:float 6s ease-in-out infinite; }
+  .town { position:fixed; left:0; bottom:0; width:100%; height:110px; z-index:0; pointer-events:none; }
+  .wrap { position:relative; z-index:1; max-width:460px; margin:0 auto; padding:24px 16px 130px; }
+  h1 { font-size:34px; margin:56px 0 18px; letter-spacing:1px; font-family:Georgia, serif;
+       background:linear-gradient(90deg,#ffe9a8,#ff9ecb,#b69cff,#ffe9a8); background-size:300% 100%;
+       -webkit-background-clip:text; background-clip:text; color:transparent; animation:shimmer 8s linear infinite; }
+  input, button { font:inherit; font-size:18px; padding:13px 20px; border-radius:14px; border:0; margin:6px 3px; }
+  input { width:85%; background:#ffffff14; color:#fff; border:2px solid #ffffff2a; text-align:center; }
+  input:focus { outline:0; border-color:#b69cff; box-shadow:0 0 16px #7c3aed88; }
+  button { background:linear-gradient(135deg,#8b5cf6,#db2777); color:#fff; font-weight:700; cursor:pointer;
+           box-shadow:0 6px 18px #0006; transition:transform .12s, opacity .2s; }
+  button:active { transform:scale(.95); }
+  button:disabled { opacity:.45; cursor:default; }
+  button.alt { background:#ffffff1c; }
+  button.danger { background:#b91c1c; font-size:14px; padding:6px 10px; margin:0; }
+  .card { background:#181b3acc; border:1px solid #ffffff1f; border-radius:18px; padding:16px; margin:12px 0; }
+  .row { display:flex; gap:10px; align-items:center; padding:6px 0; text-align:left; }
+  .row > span.name { flex:1; overflow-wrap:anywhere; }
+  .avatar { width:32px; height:32px; flex:none; border-radius:50%; display:grid; place-items:center; font-weight:700; color:#12122a; }
+  .offline { opacity:.5; }
+  .hidden { display:none !important; }
+  .view { animation:rise .45s ease-out; }
+  .dots span { display:inline-block; width:12px; height:12px; margin:0 5px; border-radius:50%; background:#ffe9a8; animation:bounce 1.2s ease-in-out infinite; }
+  .dots span:nth-child(2) { animation-delay:.15s; } .dots span:nth-child(3) { animation-delay:.3s; }
+  img { border-radius:14px; background:#fff; max-width:100%; }
+
+  .flip { perspective:1000px; width:270px; height:380px; margin:8px auto 14px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .inner { position:relative; width:100%; height:100%; transform-style:preserve-3d; transition:transform .7s cubic-bezier(.4,.2,.2,1); }
+  .flip.flipped .inner { transform:rotateY(180deg); }
+  .face { position:absolute; inset:0; border-radius:22px; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:18px;
+          backface-visibility:hidden; -webkit-backface-visibility:hidden; box-shadow:0 14px 36px #000a; }
+  .back { background:repeating-linear-gradient(45deg,#2b2560 0 12px,#322b6e 12px 24px); border:4px solid #ffe9a8; }
+  .back svg { width:150px; height:150px; animation:float 4s ease-in-out infinite; }
+  .front { background:radial-gradient(circle at 50% 30%, var(--c), #12122a 78%); border:4px solid var(--c);
+           transform:rotateY(180deg); visibility:hidden; transition:visibility 0s .35s; }
+  .flipped .front { visibility:visible; transition-delay:0s; }
+  .front svg { width:160px; height:160px; }
+  .role { font-size:36px; font-weight:800; font-family:Georgia, serif; margin:6px 0; }
+  .instant .inner, .instant .front { transition:none; }
+
+  @keyframes twinkle { 50% { opacity:.15; } }
+  @keyframes float { 50% { margin-top:8px; } }
+  @keyframes shimmer { to { background-position:300% 0; } }
+  @keyframes rise { from { opacity:0; transform:translateY(18px); } }
+  @keyframes bounce { 50% { transform:translateY(-12px); } }
+  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<div class="sky" id="sky"><div class="moon"></div></div>
+<svg class="town" viewBox="0 0 400 110" preserveAspectRatio="none" aria-hidden="true">
+  <path fill="#0b0a1f" d="M0 110V70l25-20 25 20v-8h30V40l18-22 18 22v35h20V58l30-22 30 22v22h22V50h34v25l28-24 28 24V44l16-20 16 20v36h30V62h30v48z"/>
+  <g fill="#ffd86b"><rect x="18" y="78" width="7" height="9"/><rect x="92" y="52" width="7" height="9"/><rect x="160" y="68" width="7" height="9"/><rect x="232" y="62" width="7" height="9"/><rect x="326" y="50" width="7" height="9"/><rect x="380" y="76" width="7" height="9"/></g>
+</svg>
+<div class="wrap">
+  <h1>Midnight Mafia</h1>
+
+  <!-- PLAYER VIEW -->
+  <div id="playerJoin" class="view hidden">
+    <div class="card">
+      <p>The town is falling asleep. Who are you?</p>
+      <input id="nameIn" placeholder="Your name" maxlength="20">
+      <br><button onclick="join()">Join game</button>
+    </div>
+  </div>
+  <div id="playerWait" class="view hidden">
+    <div class="card">
+      <p>You're in! Waiting for the host to start...</p>
+      <div class="dots"><span></span><span></span><span></span></div>
+    </div>
+  </div>
+  <div id="playerRole" class="view hidden">
+    <div class="flip" id="flip" onclick="toggleRole()">
+      <div class="inner">
+        <div class="face back">
+          <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="#171433" stroke="#ffe9a8" stroke-width="3"/><path d="M72 28a34 34 0 1 0 20 52 28 28 0 0 1-20-52z" fill="#ffe9a8"/><path d="M84 36l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#fff"/></svg>
+          <p><b>Tap to peek at your role</b></p>
+        </div>
+        <div class="face front" id="front">
+          <div id="roleArt"></div>
+          <div>You are the</div>
+          <div class="role" id="roleText"></div>
+          <small>Tap to hide</small>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="kickedBox" class="view hidden"><div class="card"><p>You were removed by the host.</p></div></div>
+
+  <!-- HOST VIEW -->
+  <div id="hostView" class="view hidden">
+    <div class="card">
+      <p>Scan to join</p>
+      <img src="/qr.png" width="240" height="240">
+      <p id="urlText" style="font-size:13px;opacity:.7"></p>
+    </div>
+    <div class="card">
+      <b>Players connected: <span id="count">0</span></b>
+      <div id="plist"></div>
+    </div>
+    <button id="startBtn" onclick="startRound()">Start game</button>
+    <button class="alt" onclick="toLobby()">Back to lobby</button>
+    <br>
+    <button class="alt" onclick="toggleSecret()">🔒 Secret roles</button>
+    <div id="secretBox" class="card hidden"></div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+const qs = new URLSearchParams(location.search);
+const hostKey = qs.get('host');
+const $ = id => document.getElementById(id);
+let myRole = '';
+let lastList = [];
+let hasStarted = false;
+let wasKicked = false;
+
+const svg = body => `<svg viewBox="0 0 120 120" aria-hidden="true">${body}</svg>`;
+const ROLES = {
+  Narrator: ['#b45309', svg('<path d="M60 36C46 24 28 24 14 30v62c14-6 32-6 46 6 14-12 32-12 46-6V30c-14-6-32-6-46 6z" fill="#fff3d6"/><path d="M60 36v62M24 46h24M24 60h24M24 74h24M72 46h24M72 60h24M72 74h24" stroke="#b45309" stroke-width="4" fill="none"/><path d="M60 4l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" fill="#ffe9a8"/>')],
+  Detective: ['#0e7490', svg('<circle cx="50" cy="50" r="32" fill="#a5f3fc" stroke="#f8fafc" stroke-width="9"/><path d="M73 73l30 30" stroke="#fbbf24" stroke-width="15" stroke-linecap="round"/><path d="M32 44a20 20 0 0 1 18-15" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round"/>')],
+  Mafia: ['#b91c1c', svg('<path d="M34 54l6-34c1-6 8-8 12-5l8 6 8-6c4-3 11-1 12 5l6 34z" fill="#111827"/><path d="M35 46h50l1 8H34z" fill="#ef4444"/><ellipse cx="60" cy="56" rx="52" ry="9" fill="#111827"/><path d="M26 76c12-8 24-6 34 2 10-8 22-10 34-2-2 20-20 24-34 10-14 14-32 10-34-10z" fill="#f8fafc"/><ellipse cx="42" cy="80" rx="8" ry="5" fill="#111827"/><ellipse cx="78" cy="80" rx="8" ry="5" fill="#111827"/>')],
+  Doctor: ['#15803d', svg('<path d="M44 34V22h32v12" stroke="#f8fafc" stroke-width="8" fill="none"/><rect x="14" y="34" width="92" height="70" rx="16" fill="#f8fafc"/><path d="M60 92C20 68 40 42 60 58c20-16 40 10 0 34z" fill="#22c55e"/><path d="M60 62v18M51 71h18" stroke="#fff" stroke-width="6"/>')],
+  Villager: ['#6d28d9', svg('<path d="M14 58L60 18l46 40" stroke="#fbbf24" stroke-width="10" fill="none" stroke-linejoin="round"/><path d="M26 58l34-28 34 28v46H26z" fill="#ede9fe"/><path d="M50 104V76a10 10 0 0 1 20 0v28z" fill="#6d28d9"/><rect x="34" y="66" width="12" height="12" fill="#fbbf24"/><rect x="76" y="66" width="12" height="12" fill="#fbbf24"/>')]
+};
+
+// Saved on the phone so it can rejoin after locking, refreshing or losing Wi-Fi.
+let myId = localStorage.getItem('mafiaId');
+if (!myId) {
+  myId = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('');
+  localStorage.setItem('mafiaId', myId);
+}
+
+if (hostKey) {
+  $('hostView').classList.remove('hidden');
+  socket.on('connect', () => socket.emit('hostJoin', hostKey));
+  socket.on('urls', d => $('urlText').textContent = d.PLAYER_URL);
+  socket.on('players', d => {
+    lastList = d.list;
+    hasStarted = d.started;
+    $('count').textContent = d.list.length;
+    $('plist').innerHTML = d.list.map(p =>
+      `<div class="row${p.online ? '' : ' offline'}">${avatar(p.name)}<span class="name">${esc(p.name)}${p.online ? '' : ' (offline)'}</span>` +
+      `<button class="danger" onclick="kick('${p.id}')">Remove</button></div>`
+    ).join('');
+    const missing = 4 - d.list.length;
+    $('startBtn').disabled = missing > 0;
+    $('startBtn').textContent = missing > 0 ? `Need ${missing} more to start`
+      : d.started ? ('Next round (round ' + (d.round + 1) + ')') : 'Start game';
+    if (!$('secretBox').classList.contains('hidden')) renderSecret();
+  });
+} else {
+  $('playerJoin').classList.remove('hidden');
+  $('nameIn').value = localStorage.getItem('mafiaName') || '';
+  socket.on('connect', () => { if (!wasKicked) socket.emit('resume', myId); });
+  socket.on('unknown', () => { myRole = ''; show('playerJoin'); });
+}
+
+function esc(s) { return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function join() {
+  const name = $('nameIn').value.trim();
+  if (!name) return;
+  wasKicked = false;
+  localStorage.setItem('mafiaName', name);
+  socket.emit('join', { id: myId, name });
+}
+function kick(id) { socket.emit('kick', id); }
+function startRound() { socket.emit('start'); }
+function toLobby() { socket.emit('lobby'); }
+function toggleSecret() { $('secretBox').classList.toggle('hidden'); renderSecret(); }
+function renderSecret() {
+  $('secretBox').innerHTML = lastList.map(p =>
+    `<div class="row">${avatar(p.name)}<span class="name">${esc(p.name)}</span><b>${p.role || '-'}</b></div>`
+  ).join('') || 'No players yet';
+}
+function show(id) {
+  ['playerJoin','playerWait','playerRole','kickedBox'].forEach(x => $(x).classList.add('hidden'));
+  $(id).classList.remove('hidden');
+}
+function avatar(name) {
+  const first = Array.from(name)[0] || '?';
+  const hue = [...name].reduce((h, c) => h + c.codePointAt(0) * 47, 0) % 360;
+  return `<span class="avatar" style="background:hsl(${hue} 80% 72%)">${esc(first.toUpperCase())}</span>`;
+}
+function toggleRole() { if (myRole) $('flip').classList.toggle('flipped'); }
+// Covers the card with no animation, so a new role never shows while it turns back.
+function hideRole() {
+  const card = $('flip');
+  card.classList.add('instant');
+  card.classList.remove('flipped');
+  void card.offsetWidth;
+}
+
+socket.on('joined', d => show('playerWait'));
+socket.on('waiting', () => { myRole = ''; show('playerWait'); });
+socket.on('role', r => {
+  myRole = r;
+  hideRole();
+  const [color, art] = ROLES[r] || ROLES.Villager;
+  $('front').style.setProperty('--c', color);
+  $('roleArt').innerHTML = art;
+  $('roleText').textContent = r;
+  show('playerRole');
+  requestAnimationFrame(() => $('flip').classList.remove('instant'));
+});
+for (let i = 0; i < 60; i++) {
+  const star = document.createElement('i');
+  star.className = 'star';
+  star.style.cssText = `left:${Math.random() * 100}%;top:${Math.random() * 75}%;animation-delay:${Math.random() * 3}s`;
+  $('sky').appendChild(star);
+}
+// Cover the card when the phone locks or switches app, so the role is never left on show.
+document.addEventListener('visibilitychange', () => { if (document.hidden) { hideRole(); $('secretBox').classList.add('hidden'); } });
+socket.on('kicked', () => { wasKicked = true; myRole = ''; show('kickedBox'); });
+</script>
+</body>
+</html>
