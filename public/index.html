@@ -57,6 +57,12 @@
   @keyframes rise { from { opacity:0; transform:translateY(18px); } }
   @keyframes bounce { 50% { transform:translateY(-12px); } }
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+  .code { font-size:44px; font-weight:800; letter-spacing:10px; font-family:Georgia, serif; color:#ffe9a8; }
+  input.codein { text-transform:uppercase; letter-spacing:6px; }
+  .count button { width:40px; height:40px; padding:0; margin:0; }
+  .count b { min-width:28px; text-align:center; font-size:20px; }
+  .warn { color:#ffb4b4; min-height:1.2em; margin:6px 0; }
+  .tag { font-size:12px; opacity:.7; }
 </style>
 </head>
 <body>
@@ -68,68 +74,76 @@
 <div class="wrap">
   <h1>Midnight Mafia</h1>
 
-  <!-- PLAYER VIEW -->
-  <div id="playerJoin" class="view hidden">
+  <div id="homeView" class="view hidden">
     <div class="card">
       <p>The town is falling asleep. Who are you?</p>
-      <input id="nameIn" placeholder="Your name" maxlength="20">
-      <br><button onclick="join()">Join game</button>
+      <input id="nameIn" placeholder="Your name" maxlength="20" autocomplete="off">
+      <br><button onclick="createRoom()" id="createBtn">Create room</button>
     </div>
-  </div>
-  <div id="playerWait" class="view hidden">
     <div class="card">
-      <p>You're in! Waiting for the host to start...</p>
-      <div class="dots"><span></span><span></span><span></span></div>
+      <p>Joining friends? Enter their room code.</p>
+      <input id="codeIn" class="codein" placeholder="CODE" maxlength="4" autocomplete="off" autocapitalize="characters">
+      <br><button onclick="joinRoom()">Join room</button>
     </div>
+    <p class="warn" id="homeMsg"></p>
   </div>
-  <div id="playerRole" class="view hidden">
-    <div class="flip" id="flip" onclick="toggleRole()">
-      <div class="inner">
-        <div class="face back">
-          <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="#171433" stroke="#ffe9a8" stroke-width="3"/><path d="M72 28a34 34 0 1 0 20 52 28 28 0 0 1-20-52z" fill="#ffe9a8"/><path d="M84 36l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#fff"/></svg>
-          <p><b>Tap to peek at your role</b></p>
-        </div>
-        <div class="face front" id="front">
-          <div id="roleArt"></div>
-          <div>You are the</div>
-          <div class="role" id="roleText"></div>
-          <small>Tap to hide</small>
+
+  <div id="roomView" class="view hidden">
+    <div>Room <span class="code" id="code"></span></div>
+
+    <div id="cardBox" class="hidden">
+      <div class="flip" id="flip" onclick="toggleRole()">
+        <div class="inner">
+          <div class="face back">
+            <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="#171433" stroke="#ffe9a8" stroke-width="3"/><path d="M72 28a34 34 0 1 0 20 52 28 28 0 0 1-20-52z" fill="#ffe9a8"/><path d="M84 36l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#fff"/></svg>
+            <p><b>Tap to peek at your role</b></p>
+          </div>
+          <div class="face front" id="front">
+            <div id="roleArt"></div>
+            <div>You are the</div>
+            <div class="role" id="roleText"></div>
+            <small>Tap to hide</small>
+          </div>
         </div>
       </div>
+      <button class="alt hidden" id="allBtn" onclick="toggleAll()">All roles (narrator only)</button>
+      <div class="card hidden" id="allBox"></div>
+      <div class="tag" id="inPlay"></div>
     </div>
-  </div>
-  <div id="kickedBox" class="view hidden"><div class="card"><p>You were removed by the host.</p></div></div>
 
-  <!-- HOST VIEW -->
-  <div id="hostView" class="view hidden">
-    <div class="card">
-      <p>Scan to join</p>
-      <img src="/qr.png" width="240" height="240">
-      <p id="urlText" style="font-size:13px;opacity:.7"></p>
+    <div class="card" id="waitBox">
+      <p id="waitText">Waiting for the host to start...</p>
+      <div class="dots"><span></span><span></span><span></span></div>
     </div>
+
+    <div class="card" id="invite">
+      <p>Scan to join</p>
+      <img id="qr" width="220" height="220" alt="QR code to join this room">
+      <p class="tag" id="urlText"></p>
+    </div>
+
     <div class="card">
-      <b>Players connected: <span id="count">0</span></b>
+      <b>Players: <span id="count">0</span></b>
       <div id="plist"></div>
     </div>
-    <button id="startBtn" onclick="startRound()">Start game</button>
-    <button class="alt" onclick="toLobby()">Back to lobby</button>
-    <br>
-    <button class="alt" onclick="toggleSecret()">🔒 Secret roles</button>
-    <div id="secretBox" class="card hidden"></div>
+
+    <div class="card hidden" id="setup">
+      <b id="setupTitle">Roles</b>
+      <div id="roleRows"></div>
+      <p class="warn" id="why"></p>
+      <button id="startBtn" onclick="socket.emit('start')">Start game</button>
+      <button class="alt hidden" id="lobbyBtn" onclick="socket.emit('lobby')">Back to lobby</button>
+    </div>
+
+    <button class="alt hidden" id="claimBtn" onclick="socket.emit('claimHost')">The host is away: take over</button>
+    <button class="alt" onclick="leaveRoom()">Leave room</button>
   </div>
 </div>
 
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const socket = io();
-const qs = new URLSearchParams(location.search);
-const hostKey = qs.get('host');
 const $ = id => document.getElementById(id);
-let myRole = '';
-let lastList = [];
-let hasStarted = false;
-let wasKicked = false;
-
 const svg = body => `<svg viewBox="0 0 120 120" aria-hidden="true">${body}</svg>`;
 const ROLES = {
   Narrator: ['#b45309', svg('<path d="M60 36C46 24 28 24 14 30v62c14-6 32-6 46 6 14-12 32-12 46-6V30c-14-6-32-6-46 6z" fill="#fff3d6"/><path d="M60 36v62M24 46h24M24 60h24M24 74h24M72 46h24M72 60h24M72 74h24" stroke="#b45309" stroke-width="4" fill="none"/><path d="M60 4l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" fill="#ffe9a8"/>')],
@@ -139,85 +153,155 @@ const ROLES = {
   Villager: ['#6d28d9', svg('<path d="M14 58L60 18l46 40" stroke="#fbbf24" stroke-width="10" fill="none" stroke-linejoin="round"/><path d="M26 58l34-28 34 28v46H26z" fill="#ede9fe"/><path d="M50 104V76a10 10 0 0 1 20 0v28z" fill="#6d28d9"/><rect x="34" y="66" width="12" height="12" fill="#fbbf24"/><rect x="76" y="66" width="12" height="12" fill="#fbbf24"/>')]
 };
 
-// Saved on the phone so it can rejoin after locking, refreshing or losing Wi-Fi.
-let myId = localStorage.getItem('mafiaId');
-if (!myId) {
-  myId = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('');
-  localStorage.setItem('mafiaId', myId);
+// A secret saved on this phone, so it can rejoin after locking, refreshing or losing signal.
+let myKey = localStorage.getItem('mafiaId');
+if (!myKey) {
+  myKey = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('');
+  localStorage.setItem('mafiaId', myKey);
 }
+let state = null;
+let seenDeal = null;
+const linkCode = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 4);
 
-if (hostKey) {
-  $('hostView').classList.remove('hidden');
-  socket.on('connect', () => socket.emit('hostJoin', hostKey));
-  socket.on('urls', d => $('urlText').textContent = d.PLAYER_URL);
-  socket.on('players', d => {
-    lastList = d.list;
-    hasStarted = d.started;
-    $('count').textContent = d.list.length;
-    $('plist').innerHTML = d.list.map(p =>
-      `<div class="row${p.online ? '' : ' offline'}">${avatar(p.name)}<span class="name">${esc(p.name)}${p.online ? '' : ' (offline)'}</span>` +
-      `<button class="danger" onclick="kick('${p.id}')">Remove</button></div>`
-    ).join('');
-    const missing = 4 - d.list.length;
-    $('startBtn').disabled = missing > 0;
-    $('startBtn').textContent = missing > 0 ? `Need ${missing} more to start`
-      : d.started ? ('Next round (round ' + (d.round + 1) + ')') : 'Start game';
-    if (!$('secretBox').classList.contains('hidden')) renderSecret();
-  });
-} else {
-  $('playerJoin').classList.remove('hidden');
-  $('nameIn').value = localStorage.getItem('mafiaName') || '';
-  socket.on('connect', () => { if (!wasKicked) socket.emit('resume', myId); });
-  socket.on('unknown', () => { myRole = ''; show('playerJoin'); });
-}
+$('nameIn').value = localStorage.getItem('mafiaName') || '';
+$('codeIn').value = linkCode;
+if (linkCode) $('createBtn').classList.add('alt');
 
 function esc(s) { return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function join() {
-  const name = $('nameIn').value.trim();
-  if (!name) return;
-  wasKicked = false;
-  localStorage.setItem('mafiaName', name);
-  socket.emit('join', { id: myId, name });
-}
-function kick(id) { socket.emit('kick', id); }
-function startRound() { socket.emit('start'); }
-function toLobby() { socket.emit('lobby'); }
-function toggleSecret() { $('secretBox').classList.toggle('hidden'); renderSecret(); }
-function renderSecret() {
-  $('secretBox').innerHTML = lastList.map(p =>
-    `<div class="row">${avatar(p.name)}<span class="name">${esc(p.name)}</span><b>${p.role || '-'}</b></div>`
-  ).join('') || 'No players yet';
-}
-function show(id) {
-  ['playerJoin','playerWait','playerRole','kickedBox'].forEach(x => $(x).classList.add('hidden'));
-  $(id).classList.remove('hidden');
-}
 function avatar(name) {
   const first = Array.from(name)[0] || '?';
   const hue = [...name].reduce((h, c) => h + c.codePointAt(0) * 47, 0) % 360;
   return `<span class="avatar" style="background:hsl(${hue} 80% 72%)">${esc(first.toUpperCase())}</span>`;
 }
-function toggleRole() { if (myRole) $('flip').classList.toggle('flipped'); }
-// Covers the card with no animation, so a new role never shows while it turns back.
+
+function myName() {
+  const name = $('nameIn').value.trim();
+  if (!name) { $('homeMsg').textContent = 'Type your name first.'; $('nameIn').focus(); return ''; }
+  localStorage.setItem('mafiaName', name);
+  $('homeMsg').textContent = '';
+  return name;
+}
+function createRoom() { const name = myName(); if (name) socket.emit('create', { key: myKey, name }); }
+function joinRoom() {
+  const name = myName();
+  const code = $('codeIn').value.trim().toUpperCase();
+  if (!name) return;
+  if (code.length !== 4) { $('homeMsg').textContent = 'Room codes have 4 letters.'; return; }
+  socket.emit('join', { key: myKey, name, code });
+}
+function leaveRoom() { if (confirm('Leave this room?')) socket.emit('leave'); }
+$('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
+$('nameIn').addEventListener('keydown', e => { if (e.key === 'Enter') ($('codeIn').value ? joinRoom : createRoom)(); });
+
+function goHome(message) {
+  state = null;
+  seenDeal = null;
+  hideRole();
+  localStorage.removeItem('mafiaRoom');
+  history.replaceState(null, '', location.pathname);
+  $('roomView').classList.add('hidden');
+  $('homeView').classList.remove('hidden');
+  $('homeMsg').textContent = message || '';
+}
+
+function toggleRole() {
+  if (!state || !state.me.role) return;
+  $('flip').classList.toggle('flipped');
+  showNarratorTools();
+}
+// The narrator's button only appears while the card is face up, so it gives nothing away.
+function showNarratorTools() {
+  const open = $('flip').classList.contains('flipped') && !!(state && state.allRoles);
+  $('allBtn').classList.toggle('hidden', !open);
+  if (!open) $('allBox').classList.add('hidden');
+}
+function toggleAll() { $('allBox').classList.toggle('hidden'); }
+// Covers everything secret with no animation, so a new role never shows while the card turns.
 function hideRole() {
   const card = $('flip');
   card.classList.add('instant');
   card.classList.remove('flipped');
+  $('allBtn').classList.add('hidden');
+  $('allBox').classList.add('hidden');
   void card.offsetWidth;
+  requestAnimationFrame(() => card.classList.remove('instant'));
 }
 
-socket.on('joined', d => show('playerWait'));
-socket.on('waiting', () => { myRole = ''; show('playerWait'); });
-socket.on('role', r => {
-  myRole = r;
-  hideRole();
-  const [color, art] = ROLES[r] || ROLES.Villager;
-  $('front').style.setProperty('--c', color);
-  $('roleArt').innerHTML = art;
-  $('roleText').textContent = r;
-  show('playerRole');
-  requestAnimationFrame(() => $('flip').classList.remove('instant'));
+function render(s) {
+  const newRoom = !state || state.code !== s.code;
+  state = s;
+  if (newRoom) {
+    $('qr').src = `/qr/${s.code}.png`;
+    localStorage.setItem('mafiaRoom', s.code);
+    history.replaceState(null, '', `?room=${s.code}`);
+  }
+  $('homeView').classList.add('hidden');
+  $('roomView').classList.remove('hidden');
+  $('code').textContent = s.code;
+  $('urlText').textContent = s.joinUrl;
+
+  if (s.deals !== seenDeal || !s.started) { hideRole(); seenDeal = s.deals; }
+  const role = s.started ? s.me.role : null;
+  $('cardBox').classList.toggle('hidden', !role);
+  $('waitBox').classList.toggle('hidden', !!role || s.isHost);
+  $('invite').classList.toggle('hidden', s.started && !s.isHost);
+  if (role) {
+    const [color, art] = ROLES[role] || ROLES.Villager;
+    $('front').style.setProperty('--c', color);
+    $('roleArt').innerHTML = art;
+    $('roleText').textContent = role;
+    const c = s.counts;
+    $('inPlay').textContent = `In this round: ${c.mafia} mafia, ${c.detective} detective, ${c.doctor} doctor, ${c.villager} villager, 1 narrator`;
+    showNarratorTools();
+  }
+  $('allBox').innerHTML = (s.allRoles || []).map(p =>
+    `<div class="row">${avatar(p.name)}<span class="name">${esc(p.name)}</span><b>${esc(p.role)}</b></div>`).join('');
+
+  $('count').textContent = s.players.length;
+  $('plist').innerHTML = s.players.map(p => {
+    const notes = [p.isHost && 'host', p.pid === s.me.pid && 'you', !p.online && 'offline'].filter(Boolean).join(', ');
+    return `<div class="row${p.online ? '' : ' offline'}">${avatar(p.name)}<span class="name">${esc(p.name)} <span class="tag">${notes}</span></span>` +
+      (s.isHost && p.pid !== s.me.pid ? `<button class="danger" onclick="socket.emit('kick', ${p.pid})">Remove</button>` : '') + '</div>';
+  }).join('');
+
+  $('setup').classList.toggle('hidden', !s.isHost);
+  $('claimBtn').classList.toggle('hidden', !s.canClaimHost);
+  if (s.isHost) {
+    const rows = [['Narrator', null, 1], ['Mafia', 'mafia', s.next.mafia], ['Detective', 'detective', s.next.detective],
+                  ['Doctor', 'doctor', s.next.doctor], ['Villager', null, s.next.villager]];
+    $('setupTitle').textContent = s.started ? 'Roles for the next round' : 'Choose the roles';
+    $('roleRows').innerHTML = rows.map(([label, key, n]) =>
+      `<div class="row count"><span class="name">${label}${key ? '' : ` <span class="tag">${label === 'Narrator' ? 'always 1' : 'fills the rest'}</span>`}</span>` +
+      (key ? `<button class="alt" aria-label="Fewer ${label}" onclick="socket.emit('setCount',{role:'${key}',step:-1})">−</button>` : '') +
+      `<b>${n}</b>` +
+      (key ? `<button class="alt" aria-label="More ${label}" onclick="socket.emit('setCount',{role:'${key}',step:1})">+</button>` : '') + '</div>').join('');
+    $('why').textContent = s.problem;
+    $('startBtn').disabled = !!s.problem;
+    $('startBtn').textContent = s.started ? `Next round (round ${s.round + 1})` : 'Start game';
+    $('lobbyBtn').classList.toggle('hidden', !s.started);
+  }
+}
+
+socket.on('connect', () => {
+  const saved = localStorage.getItem('mafiaRoom');
+  const code = (state && state.code) || linkCode || saved;
+  // A link to a different room wins over the one saved on this phone.
+  if (code) socket.emit('resume', { key: myKey, code });
+  else $('homeView').classList.remove('hidden');
 });
+socket.on('gone', d => {
+  const wasIn = state && state.code;
+  const code = $('codeIn').value;
+  goHome(d.roomExists ? (wasIn ? 'You are no longer in that room.' : '') : 'That room has ended. Create a new one.');
+  if (d.roomExists) $('codeIn').value = code;
+});
+socket.on('state', render);
+socket.on('problem', m => { $('homeMsg').textContent = m; });
+socket.on('kicked', () => goHome('You were removed by the host.'));
+socket.on('left', () => { $('codeIn').value = ''; goHome(''); });
+
+// Cover secrets when the phone locks or switches app.
+document.addEventListener('visibilitychange', () => { if (document.hidden) hideRole(); });
 for (let i = 0; i < 60; i++) {
   const star = document.createElement('i');
   star.className = 'star';
@@ -226,7 +310,6 @@ for (let i = 0; i < 60; i++) {
 }
 // Cover the card when the phone locks or switches app, so the role is never left on show.
 document.addEventListener('visibilitychange', () => { if (document.hidden) { hideRole(); $('secretBox').classList.add('hidden'); } });
-socket.on('kicked', () => { wasKicked = true; myRole = ''; show('kickedBox'); });
 </script>
 </body>
 </html>
