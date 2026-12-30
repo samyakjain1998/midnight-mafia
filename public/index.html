@@ -90,6 +90,7 @@
 
   <div id="roomView" class="view hidden">
     <div>Room <span class="code" id="code"></span></div>
+    <div class="tag hidden" id="topCount"></div>
 
     <div id="cardBox" class="hidden">
       <div class="flip" id="flip" onclick="toggleRole()">
@@ -116,13 +117,15 @@
       <div class="dots"><span></span><span></span><span></span></div>
     </div>
 
+    <button class="alt hidden" id="manageBtn" onclick="toggleManage()"></button>
+
     <div class="card" id="invite">
       <p>Scan to join</p>
       <img id="qr" width="220" height="220" alt="QR code to join this room">
       <p class="tag" id="urlText"></p>
     </div>
 
-    <div class="card">
+    <div class="card" id="playersCard">
       <b>Players: <span id="count">0</span></b>
       <div id="plist"></div>
     </div>
@@ -161,6 +164,7 @@ if (!myKey) {
 }
 let state = null;
 let seenDeal = null;
+let manageOpen = false;   // the host's controls during a round
 const linkCode = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 4);
 
 $('nameIn').value = localStorage.getItem('mafiaName') || '';
@@ -227,6 +231,8 @@ function hideRole() {
   requestAnimationFrame(() => card.classList.remove('instant'));
 }
 
+function toggleManage() { manageOpen = !manageOpen; render(state); }
+
 function render(s) {
   const newRoom = !state || state.code !== s.code;
   state = s;
@@ -240,11 +246,23 @@ function render(s) {
   $('code').textContent = s.code;
   $('urlText').textContent = s.joinUrl;
 
-  if (s.deals !== seenDeal || !s.started) { hideRole(); seenDeal = s.deals; }
+  if (s.deals !== seenDeal || !s.started) {
+    if (s.deals !== seenDeal) manageOpen = false;
+    hideRole();
+    seenDeal = s.deals;
+  }
   const role = s.started ? s.me.role : null;
   $('cardBox').classList.toggle('hidden', !role);
   $('waitBox').classList.toggle('hidden', !!role || s.isHost);
-  $('invite').classList.toggle('hidden', s.started && !s.isHost);
+  // During a round names stay out of sight; the host can open them with a button.
+  const tucked = s.started && !(s.isHost && manageOpen);
+  $('invite').classList.toggle('hidden', tucked);
+  $('playersCard').classList.toggle('hidden', tucked);
+  $('manageBtn').classList.toggle('hidden', !(s.isHost && s.started));
+  $('manageBtn').textContent = manageOpen ? 'Hide host controls' : 'Host controls';
+  const away = s.players.filter(p => !p.online).length;
+  $('topCount').classList.toggle('hidden', !s.isHost);
+  $('topCount').textContent = `${s.players.length} players, ${s.players.length - away} connected` + (away ? `, ${away} offline` : '');
   if (role) {
     const [color, art] = ROLES[role] || ROLES.Villager;
     $('front').style.setProperty('--c', color);
@@ -264,7 +282,7 @@ function render(s) {
       (s.isHost && p.pid !== s.me.pid ? `<button class="danger" onclick="socket.emit('kick', ${p.pid})">Remove</button>` : '') + '</div>';
   }).join('');
 
-  $('setup').classList.toggle('hidden', !s.isHost);
+  $('setup').classList.toggle('hidden', !s.isHost || tucked);
   $('claimBtn').classList.toggle('hidden', !s.canClaimHost);
   if (s.isHost) {
     const rows = [['Narrator', null, 1], ['Mafia', 'mafia', s.next.mafia], ['Detective', 'detective', s.next.detective],
